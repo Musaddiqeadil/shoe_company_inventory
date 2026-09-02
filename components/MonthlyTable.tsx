@@ -9,8 +9,15 @@ export type MonthRow = {
   sales: number;
   pairs: number;
   revenue: number;
+  cash: number; // taken in notes
+  online: number; // taken by UPI, card or transfer
+  unrecordedPay: number; // sold before payments were tracked
   missingCost: number;
 };
+
+// Cash plus online. Equal to what the month sold for once every sale in it has
+// its payment recorded — which is the point of showing them side by side.
+export type MonthTotals = Omit<MonthRow, "key" | "label">;
 
 type Profits = {
   months: Record<string, { cost: number; profit: number }>;
@@ -25,7 +32,7 @@ export default function MonthlyTable({
   grand,
 }: {
   months: MonthRow[];
-  grand: { sales: number; pairs: number; revenue: number; missingCost: number };
+  grand: MonthTotals;
 }) {
   const { revealed, tap } = useSecretReveal(async () => {
     try {
@@ -45,8 +52,18 @@ export default function MonthlyTable({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <SummaryCard label="Total sold" value={formatPrice(grand.revenue)} />
+        <SummaryCard
+          label="Cash"
+          value={formatPrice(grand.cash)}
+          hint={`${share(grand.cash, grand.cash + grand.online)} of what was taken`}
+        />
+        <SummaryCard
+          label="Online"
+          value={formatPrice(grand.online)}
+          hint={`${share(grand.online, grand.cash + grand.online)} of what was taken`}
+        />
         <button
           type="button"
           onClick={tap}
@@ -84,6 +101,33 @@ export default function MonthlyTable({
             <p className="mt-1 text-sm text-ink-soft">
               {m.sales} sale(s) · {m.pairs} pair(s)
             </p>
+            <dl className="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-cream-dark/30 px-3 py-2 text-center">
+              <div>
+                <dt className="text-[11px] uppercase text-gold-dark">Cash</dt>
+                <dd className="text-sm font-semibold text-ink">
+                  {formatPrice(m.cash)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] uppercase text-gold-dark">Online</dt>
+                <dd className="text-sm font-semibold text-ink">
+                  {formatPrice(m.online)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] uppercase text-gold-dark">
+                  Combined
+                </dt>
+                <dd className="text-sm font-semibold text-ink">
+                  {formatPrice(m.cash + m.online)}
+                </dd>
+              </div>
+            </dl>
+            {m.unrecordedPay > 0 && (
+              <p className="mt-1 text-xs text-ink-soft">
+                {formatPrice(m.unrecordedPay)} with no payment method recorded.
+              </p>
+            )}
             <p className="mt-1 text-sm">
               <span className="text-ink-soft">Profit </span>
               <span
@@ -112,6 +156,9 @@ export default function MonthlyTable({
               <th className="px-4 py-3">Month</th>
               <th className="px-4 py-3">Sales</th>
               <th className="px-4 py-3">Pairs</th>
+              <th className="px-4 py-3">Cash</th>
+              <th className="px-4 py-3">Online</th>
+              <th className="px-4 py-3">Combined</th>
               <th className="px-4 py-3">Sold for</th>
               <th className="px-4 py-3">Cost</th>
               <th className="px-4 py-3">Profit</th>
@@ -130,7 +177,19 @@ export default function MonthlyTable({
                 </td>
                 <td className="px-4 py-3 text-ink">{m.sales}</td>
                 <td className="px-4 py-3 text-ink">{m.pairs}</td>
-                <td className="px-4 py-3 text-ink">{formatPrice(m.revenue)}</td>
+                <td className="px-4 py-3 text-ink">{formatPrice(m.cash)}</td>
+                <td className="px-4 py-3 text-ink">{formatPrice(m.online)}</td>
+                <td className="px-4 py-3 font-semibold text-ink">
+                  {formatPrice(m.cash + m.online)}
+                </td>
+                <td className="px-4 py-3 text-ink">
+                  {formatPrice(m.revenue)}
+                  {m.unrecordedPay > 0 && (
+                    <span className="block text-xs text-ink-soft">
+                      {formatPrice(m.unrecordedPay)} not recorded
+                    </span>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-ink-soft">{monthCost(m.key)}</td>
                 <td
                   className={
@@ -148,6 +207,15 @@ export default function MonthlyTable({
               <td className="px-4 py-3 font-semibold text-ink">All time</td>
               <td className="px-4 py-3 font-semibold text-ink">{grand.sales}</td>
               <td className="px-4 py-3 font-semibold text-ink">{grand.pairs}</td>
+              <td className="px-4 py-3 font-semibold text-ink">
+                {formatPrice(grand.cash)}
+              </td>
+              <td className="px-4 py-3 font-semibold text-ink">
+                {formatPrice(grand.online)}
+              </td>
+              <td className="px-4 py-3 font-bold text-ink">
+                {formatPrice(grand.cash + grand.online)}
+              </td>
               <td className="px-4 py-3 font-semibold text-ink">
                 {formatPrice(grand.revenue)}
               </td>
@@ -170,11 +238,26 @@ export default function MonthlyTable({
   );
 }
 
-function SummaryCard({ label, value }: { label: string; value: string }) {
+function SummaryCard({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+}) {
   return (
     <div className="rounded-xl border border-cream-dark bg-card px-4 py-3 shadow-sm">
       <p className="text-xs uppercase tracking-wide text-gold-dark">{label}</p>
       <p className="text-xl font-bold text-ink">{value}</p>
+      {hint && <p className="text-[11px] text-ink-soft">{hint}</p>}
     </div>
   );
+}
+
+// "62%" of the takings, or a dash when nothing has been taken yet — dividing
+// by an empty month would otherwise read as NaN.
+function share(part: number, whole: number) {
+  return whole > 0 ? `${Math.round((part / whole) * 100)}%` : "—";
 }

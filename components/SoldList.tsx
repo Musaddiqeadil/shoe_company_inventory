@@ -4,11 +4,15 @@ import { useState } from "react";
 import FootwearImage from "@/components/FootwearImage";
 import { updateSale } from "@/app/sales/actions";
 import {
+  PAYMENT_MODES,
   SIZES,
   formatPrice,
   formatSaleDate,
+  paymentLabel,
+  paymentModeOf,
   saleDayKey,
   shoeLabel,
+  type PaymentMode,
 } from "@/lib/constants";
 import { useSecretReveal } from "@/lib/useSecretReveal";
 
@@ -23,6 +27,8 @@ export type SoldRow = {
   listPrice: number | null;
   unitPrice: number;
   total: number;
+  cashPaid: number | null;
+  onlinePaid: number | null;
   soldAt: Date;
   note: string | null;
 };
@@ -52,6 +58,30 @@ function useSaleProfit(id: string) {
       return NOTHING;
     }
   });
+}
+
+// How the sale was paid for, at a glance. A split spells out both halves; a
+// sale from before payment tracking says so rather than guessing.
+function PaymentTag({ sale }: { sale: SoldRow }) {
+  const mode = paymentModeOf(sale.cashPaid, sale.onlinePaid);
+  const tone =
+    mode === "Cash"
+      ? "bg-green-50 text-green-800"
+      : mode === "Online"
+      ? "bg-blue-50 text-blue-800"
+      : mode === "Split"
+      ? "bg-gold/20 text-gold-dark"
+      : "bg-cream-dark/50 text-ink-soft";
+
+  return (
+    <span
+      className={
+        "inline-block rounded-md px-2 py-0.5 text-xs font-medium " + tone
+      }
+    >
+      {paymentLabel(sale.cashPaid, sale.onlinePaid)}
+    </span>
+  );
 }
 
 // The profit badge, and behind it the way into the correction form. Everything
@@ -138,6 +168,10 @@ function EditSaleDialog({
   const [listPrice, setListPrice] = useState(money(sale.listPrice));
   const [unitPrice, setUnitPrice] = useState(money(sale.unitPrice));
   const [cost, setCost] = useState(money(costPrice));
+  const [mode, setMode] = useState<PaymentMode | null>(() =>
+    paymentModeOf(sale.cashPaid, sale.onlinePaid)
+  );
+  const [onlinePart, setOnlinePart] = useState(sale.onlinePaid ?? 0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -146,6 +180,13 @@ function EditSaleDialog({
   // What the sale will come to once saved, so the arithmetic is visible before
   // committing to it rather than after.
   const total = (Number(unitPrice) || 0) * (Number(quantity) || 0);
+
+  // The split is held against the corrected total, so putting a wrong sold
+  // price right moves the cash side with it instead of leaving the two halves
+  // adding up to yesterday's number.
+  const online = Math.min(Math.max(onlinePart, 0), total);
+  const cash = total - online;
+  const splitIsOff = mode === "Split" && (online <= 0 || online >= total);
 
   async function save() {
     setError(null);
@@ -158,6 +199,8 @@ function EditSaleDialog({
       listPrice: blankIsNull(listPrice),
       unitPrice: Number(unitPrice),
       costPrice: blankIsNull(cost),
+      paymentMode: mode,
+      onlinePaid: mode === "Split" ? online : null,
     });
     setSaving(false);
 
@@ -284,6 +327,75 @@ function EditSaleDialog({
             </p>
           </div>
 
+          <div>
+            <p className={labelClass}>How it was paid</p>
+            <div className="flex flex-wrap gap-2">
+              {PAYMENT_MODES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={(e) => {
+                    keep(e);
+                    setMode(m);
+                    if (m === "Split" && online === 0) {
+                      setOnlinePart(Math.floor(total / 2));
+                    }
+                  }}
+                  className={
+                    "rounded-md border px-3 py-1.5 text-sm font-medium transition-colors " +
+                    (mode === m
+                      ? "border-gold bg-gold text-ink"
+                      : "border-gold/60 bg-card text-ink hover:border-gold")
+                  }
+                >
+                  {m === "Split" ? "Part / part" : m}
+                </button>
+              ))}
+            </div>
+
+            {mode === "Split" && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass} htmlFor={`cash-${sale.id}`}>
+                    Cash (₹)
+                  </label>
+                  <input
+                    id={`cash-${sale.id}`}
+                    type="number"
+                    min={0}
+                    max={total}
+                    value={cash}
+                    onChange={(e) =>
+                      setOnlinePart(total - (Number(e.target.value) || 0))
+                    }
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor={`online-${sale.id}`}>
+                    Online (₹)
+                  </label>
+                  <input
+                    id={`online-${sale.id}`}
+                    type="number"
+                    min={0}
+                    max={total}
+                    value={online}
+                    onChange={(e) => setOnlinePart(Number(e.target.value) || 0)}
+                    className={fieldClass}
+                  />
+                </div>
+              </div>
+            )}
+
+            {mode == null && (
+              <p className="mt-1 text-xs text-ink-soft">
+                Not recorded — this sale was entered before payments were
+                tracked. Pick one to fill it in.
+              </p>
+            )}
+          </div>
+
           <p className="rounded-lg bg-cream-dark/40 px-3 py-2 text-sm text-ink">
             Total <span className="font-semibold">{formatPrice(total)}</span>
           </p>
@@ -303,10 +415,14 @@ function EditSaleDialog({
           <button
             type="button"
             onClick={save}
-            disabled={saving}
+            disabled={saving || splitIsOff}
             className="flex-1 rounded-lg bg-gold px-4 py-2.5 font-semibold text-ink hover:bg-gold-dark disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving ? "Saving…" : "Save changes"}
+            {saving
+              ? "Saving…"
+              : splitIsOff
+              ? "Split both ways"
+              : "Save changes"}
           </button>
           <button
             type="button"
@@ -343,6 +459,7 @@ export default function SoldList({ sales }: { sales: SoldRow[] }) {
               <th className="px-4 py-3">Pairs</th>
               <th className="px-4 py-3">Selling price</th>
               <th className="px-4 py-3">Sold price</th>
+              <th className="px-4 py-3">Paid</th>
               <th className="px-4 py-3">Total</th>
             </tr>
           </thead>
@@ -395,6 +512,9 @@ function SoldTableRow({ sale: s }: { sale: SoldRow }) {
           <span className="block text-xs text-red-600">discounted</span>
         )}
       </td>
+      <td className="px-4 py-3">
+        <PaymentTag sale={s} />
+      </td>
       <td className="px-4 py-3 font-semibold text-ink">
         {formatPrice(s.total)}
         {revealed && (
@@ -443,7 +563,10 @@ function SoldCard({ sale: s }: { sale: SoldRow }) {
               </span>
             )}
           </p>
-          <p className="text-xs text-ink-soft">{formatSaleDate(s.soldAt)}</p>
+          <p className="mt-1">
+            <PaymentTag sale={s} />
+          </p>
+          <p className="mt-1 text-xs text-ink-soft">{formatSaleDate(s.soldAt)}</p>
           {s.note && <p className="text-xs text-ink-soft">{s.note}</p>}
           {revealed && (
             <ProfitBadge

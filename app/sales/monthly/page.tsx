@@ -31,11 +31,26 @@ export default async function MonthlySalesPage() {
         sales: 0,
         pairs: 0,
         revenue: 0,
+        cash: 0,
+        online: 0,
+        unrecordedPay: 0,
         missingCost: 0,
       };
     m.sales += 1;
     m.pairs += s.quantity;
     m.revenue += s.total;
+
+    // Cash and online add up to the sale, so they add up to the month — except
+    // for sales entered before payments were tracked, which are set aside
+    // rather than being dropped into one column or the other. That is why the
+    // combined figure can come to less than what the month sold for.
+    if (s.cashPaid == null && s.onlinePaid == null) {
+      m.unrecordedPay += s.total;
+    } else {
+      m.cash += s.cashPaid ?? 0;
+      m.online += s.onlinePaid ?? 0;
+    }
+
     if (s.costPrice == null) m.missingCost += 1;
     byMonth.set(key, m);
   }
@@ -46,9 +61,20 @@ export default async function MonthlySalesPage() {
       sales: t.sales + m.sales,
       pairs: t.pairs + m.pairs,
       revenue: t.revenue + m.revenue,
+      cash: t.cash + m.cash,
+      online: t.online + m.online,
+      unrecordedPay: t.unrecordedPay + m.unrecordedPay,
       missingCost: t.missingCost + m.missingCost,
     }),
-    { sales: 0, pairs: 0, revenue: 0, missingCost: 0 }
+    {
+      sales: 0,
+      pairs: 0,
+      revenue: 0,
+      cash: 0,
+      online: 0,
+      unrecordedPay: 0,
+      missingCost: 0,
+    }
   );
 
   return (
@@ -58,7 +84,10 @@ export default async function MonthlySalesPage() {
           ← Back to sold list
         </Link>
         <h1 className="mt-2 text-2xl font-bold text-ink">Monthly totals</h1>
-        <p className="text-ink-soft">What was sold each month.</p>
+        <p className="text-ink-soft">
+          What was sold each month, and how much of it came in as cash and as
+          online.
+        </p>
       </div>
 
       {months.length === 0 ? (

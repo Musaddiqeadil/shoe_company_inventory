@@ -13,6 +13,14 @@ export default async function SalesPage() {
   const todayTotal = todaySales.reduce((sum, s) => sum + s.total, 0);
   const todayPairs = todaySales.reduce((sum, s) => sum + s.quantity, 0);
 
+  // What is in the drawer against what came in online — the split the shop
+  // needs at closing time.
+  const todayCash = todaySales.reduce((sum, s) => sum + (s.cashPaid ?? 0), 0);
+  const todayOnline = todaySales.reduce(
+    (sum, s) => sum + (s.onlinePaid ?? 0),
+    0
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -28,6 +36,11 @@ export default async function SalesPage() {
           <p className="text-xs text-ink-soft">
             {todaySales.length} sale(s) · {todayPairs} pair(s)
           </p>
+          {todayTotal > 0 && (
+            <p className="text-xs text-ink-soft">
+              {formatPrice(todayCash)} cash · {formatPrice(todayOnline)} online
+            </p>
+          )}
         </div>
       </div>
 
@@ -54,6 +67,8 @@ export default async function SalesPage() {
             listPrice: s.listPrice,
             unitPrice: s.unitPrice,
             total: s.total,
+            cashPaid: s.cashPaid,
+            onlinePaid: s.onlinePaid,
             soldAt: s.soldAt,
             note: s.note,
           }))}

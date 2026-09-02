@@ -125,3 +125,59 @@ export function formatSaleDate(date: Date) {
 
 // These pure helpers live here (not in lib/data) so they can be used by
 // client components without pulling in the server-only Prisma client.
+
+// ── How the customer paid ───────────────────────────────────────────────────
+// A sale is paid for in cash, online (UPI/card/transfer), or a bit of both —
+// the customer who hands over ₹500 in notes and sends the rest by UPI. So the
+// two amounts are what gets stored, not a single label: the label is only ever
+// a reading of them, and the takings add up straight from the amounts.
+
+export const PAYMENT_MODES = ["Cash", "Online", "Split"] as const;
+
+export type PaymentMode = (typeof PAYMENT_MODES)[number];
+
+// The label for a recorded pair of amounts, or null when a sale predates
+// payment tracking and there is genuinely nothing to say.
+//
+// A "split" where one side came to zero is not a split — someone chose Split
+// and then put the whole amount on one side — so it reads as the mode it
+// actually was.
+export function paymentModeOf(
+  cashPaid: number | null,
+  onlinePaid: number | null
+): PaymentMode | null {
+  if (cashPaid == null && onlinePaid == null) return null;
+  const cash = cashPaid ?? 0;
+  const online = onlinePaid ?? 0;
+  if (cash > 0 && online > 0) return "Split";
+  if (online > 0) return "Online";
+  return "Cash";
+}
+
+// How a sale reads on a list, e.g. "Split · ₹500 cash + ₹1,999 online".
+export function paymentLabel(
+  cashPaid: number | null,
+  onlinePaid: number | null
+) {
+  const mode = paymentModeOf(cashPaid, onlinePaid);
+  if (mode == null) return "Payment not recorded";
+  if (mode !== "Split") return mode;
+  return `Split · ${formatPrice(cashPaid ?? 0)} cash + ${formatPrice(
+    onlinePaid ?? 0
+  )} online`;
+}
+
+// The amounts a chosen mode comes to. Cash and Online put the whole sale on
+// one side, so only a split needs the typed figure — and it is the online part
+// that is typed, with the cash making up the rest. That way the two can never
+// fail to add up to the total, whichever of them the shopkeeper typed.
+export function splitFor(
+  mode: PaymentMode,
+  total: number,
+  onlinePart: number
+): { cashPaid: number; onlinePaid: number } {
+  if (mode === "Cash") return { cashPaid: total, onlinePaid: 0 };
+  if (mode === "Online") return { cashPaid: 0, onlinePaid: total };
+  const online = Math.min(Math.max(onlinePart, 0), total);
+  return { cashPaid: total - online, onlinePaid: online };
+}

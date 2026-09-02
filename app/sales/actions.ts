@@ -4,7 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getFootwearByAnyId } from "@/lib/data";
-import { SIZES, categorySlug, parseSaleDate } from "@/lib/constants";
+import {
+  PAYMENT_MODES,
+  SIZES,
+  categorySlug,
+  parseSaleDate,
+  splitFor,
+  type PaymentMode,
+} from "@/lib/constants";
 
 // What the sell form shows when a sale is refused.
 export type SellState = { error: string } | null;
@@ -12,6 +19,32 @@ export type SellState = { error: string } | null;
 function toInt(value: FormDataEntryValue | null): number {
   const n = parseInt(String(value ?? "").trim(), 10);
   return Number.isFinite(n) ? n : 0;
+}
+
+// Work out what was taken in cash and what came in online, from the mode the
+// form sent and — for a split — the online share of it. The amounts are never
+// trusted straight from the form: they are derived here from the total this
+// server just calculated, so the two halves always add up to the sale.
+function paymentFrom(
+  formData: FormData,
+  total: number
+): { cashPaid: number; onlinePaid: number } | { error: string } {
+  const mode = String(formData.get("paymentMode") ?? "").trim() as PaymentMode;
+  if (!PAYMENT_MODES.includes(mode)) {
+    return { error: "Choose how the customer paid." };
+  }
+
+  const onlinePart = toInt(formData.get("onlinePaid"));
+  if (mode === "Split") {
+    if (onlinePart <= 0 || onlinePart >= total) {
+      return {
+        error:
+          "For a split, the online part must be more than zero and less than the total.",
+      };
+    }
+  }
+
+  return splitFor(mode, total, onlinePart);
 }
 
 // Record a sale and take the sold pairs out of stock, then land on the sold
@@ -48,6 +81,9 @@ export async function sellFootwear(
     };
   }
 
+  const payment = paymentFrom(formData, unitPrice * quantity);
+  if ("error" in payment) return payment;
+
   // Take the sold pairs out of that size; a size that hits 0 is dropped from
   // the list, the same way the stock form stores it.
   const sizes = item.sizes
@@ -72,6 +108,8 @@ export async function sellFootwear(
       unitPrice,
       total: unitPrice * quantity,
       costPrice: item.purchasePrice,
+      cashPaid: payment.cashPaid,
+      onlinePaid: payment.onlinePaid,
       soldAt,
     },
   });
@@ -96,6 +134,10 @@ export type SaleEdit = {
   listPrice: number | null;
   unitPrice: number;
   costPrice: number | null;
+  // null leaves a sale from before payment tracking as "not recorded" — a
+  // correction to the size or the price must not quietly declare it was cash.
+  paymentMode: PaymentMode | null;
+  onlinePaid: number | null; // the online share, only read for a split
 };
 
 export type SaleEditResult =
@@ -137,6 +179,28 @@ export async function updateSale(
   }
   if (badMoney(costPrice)) {
     return { error: "Purchase price must be whole rupees." };
+  }
+
+  // The split follows the corrected total, not the one the sale was recorded
+  // with: raise the sold price and the money has to have come from somewhere.
+  const total = unitPrice * quantity;
+  let payment: { cashPaid: number | null; onlinePaid: number | null } = {
+    cashPaid: null,
+    onlinePaid: null,
+  };
+
+  if (edit.paymentMode != null) {
+    if (!PAYMENT_MODES.includes(edit.paymentMode)) {
+      return { error: "Choose how the customer paid." };
+    }
+    const online = edit.onlinePaid ?? 0;
+    if (edit.paymentMode === "Split" && (online <= 0 || online >= total)) {
+      return {
+        error:
+          "For a split, the online part must be more than zero and less than the total.",
+      };
+    }
+    payment = splitFor(edit.paymentMode, total, online);
   }
 
   const sale = await prisma.sale.findUnique({ where: { id: saleId } });
@@ -187,8 +251,10 @@ export async function updateSale(
       quantity,
       listPrice,
       unitPrice,
-      total: unitPrice * quantity,
+      total,
       costPrice,
+      cashPaid: payment.cashPaid,
+      onlinePaid: payment.onlinePaid,
     },
   });
 

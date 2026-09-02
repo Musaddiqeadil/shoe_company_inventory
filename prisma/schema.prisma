@@ -58,6 +58,14 @@ model Sale {
   unitPrice  Int // price per pair actually charged, whole rupees
   total      Int // unitPrice * quantity
   costPrice  Int? // what the shop paid per pair, copied at the time of sale
+  // How the customer paid. The two always add up to `total`; a customer who
+  // paid part by UPI and part in notes has both filled in. Both are null on
+  // sales recorded before payment was tracked — those read as "not recorded"
+  // rather than being counted as cash, which would invent takings that were
+  // never entered. The Cash/Online/Split label is worked out from the pair
+  // (see paymentModeOf) so there is nothing to drift out of step.
+  cashPaid   Int? // rupees taken in cash
+  onlinePaid Int? // rupees taken online — UPI, card, transfer
   note       String? // optional remark
   soldAt     DateTime @default(now()) // the day of the sale, chosen on the form
   createdAt  DateTime @default(now()) // when it was entered into the system
