@@ -49,3 +49,17 @@ export async function getSalesForReport() {
     orderBy: [{ soldAt: "desc" }, { createdAt: "desc" }],
   });
 }
+
+// Every sale ever made of ONE shoe, newest first — the history shown on its
+// page.
+//
+// Looked up by the shoe's id, not by its code: a sale stores a snapshot of the
+// code as it read that day, so a shoe that was later renamed or recoded would
+// lose its own history if we matched on that. There is no limit — "last all"
+// means the whole history, and one shoe's sales are few.
+export async function getSalesForFootwear(footwearId: string) {
+  return prisma.sale.findMany({
+    where: { footwearId },
+    orderBy: [{ soldAt: "desc" }, { createdAt: "desc" }],
+  });
+}

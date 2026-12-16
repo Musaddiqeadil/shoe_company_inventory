@@ -1,5 +1,6 @@
 import Link from "next/link";
 import FootwearImage from "@/components/FootwearImage";
+import ScrollMemory from "@/components/ScrollMemory";
 import { getAllFootwear } from "@/lib/data";
 import { formatPrice, totalStock } from "@/lib/constants";
 
@@ -10,6 +11,7 @@ export default async function AdminPage() {
 
   return (
     <div className="space-y-6">
+      <ScrollMemory />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-ink">Manage stock</h1>

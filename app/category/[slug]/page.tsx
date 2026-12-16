@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import CategoryChips from "@/components/CategoryChips";
 import FootwearCard from "@/components/FootwearCard";
+import ScrollMemory from "@/components/ScrollMemory";
 import { getFootwearByCategory } from "@/lib/data";
 import { categoryFromSlug } from "@/lib/constants";
 
@@ -18,6 +19,7 @@ export default async function CategoryPage({
 
   return (
     <div className="space-y-6">
+      <ScrollMemory />
       <div>
         <h1 className="text-2xl font-bold text-ink">{category}</h1>
         <p className="text-ink-soft">{items.length} item(s)</p>

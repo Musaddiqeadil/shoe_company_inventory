@@ -14,6 +14,43 @@ export type Category = (typeof CATEGORIES)[number];
 // Optional grouping shown as a small tag.
 export const GENDER_GROUPS = ["Ladies", "Gents", "Kids"] as const;
 
+export type GenderGroup = (typeof GENDER_GROUPS)[number];
+
+// ── Two ways to narrow a list ───────────────────────────────────────────────
+// Who a shoe is for and what kind of shoe it is are different questions, but
+// the `category` field has always answered both: "Gents" and "Ladies" sit in
+// the same list as "Slipper" and "Formal", so picking one throws away the
+// other. The browser asks them separately now — these two lists are that
+// split, and `genderOf`/`typeOf` read an item against them.
+
+// The categories that say who the shoe is for.
+export const TYPE_CATEGORIES = CATEGORIES.filter(
+  (c) => !GENDER_GROUPS.includes(c as GenderGroup)
+) as readonly Exclude<Category, GenderGroup>[];
+
+// Who an item is for, or null if nothing says.
+//
+// Almost every shoe in the shop records this as its CATEGORY ("Gents"), not
+// in the newer optional `genderGroup` tag, which is empty on all but a
+// handful. Reading only the tag would leave the filter all but blank, so the
+// tag is preferred where it exists and the category answers otherwise.
+export function genderOf(item: {
+  category: string;
+  genderGroup?: string | null;
+}): GenderGroup | null {
+  const tag = item.genderGroup as GenderGroup | null | undefined;
+  if (tag && GENDER_GROUPS.includes(tag)) return tag;
+  const fromCategory = item.category as GenderGroup;
+  return GENDER_GROUPS.includes(fromCategory) ? fromCategory : null;
+}
+
+// What kind of shoe it is, or null when the category only says who it is for.
+export function typeOf(item: { category: string }): string | null {
+  return GENDER_GROUPS.includes(item.category as GenderGroup)
+    ? null
+    : item.category;
+}
+
 // Shoe sizes stocked in the shop (UK/India whole numbers). Starts at 1 for
 // kids' footwear and runs to 12.
 export const SIZES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;

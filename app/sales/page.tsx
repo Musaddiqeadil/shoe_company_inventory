@@ -1,3 +1,4 @@
+import ScrollMemory from "@/components/ScrollMemory";
 import SellByIdBox from "@/components/SellByIdBox";
 import SoldList from "@/components/SoldList";
 import { getAllSales } from "@/lib/data";
@@ -23,6 +24,7 @@ export default async function SalesPage() {
 
   return (
     <div className="space-y-6">
+      <ScrollMemory />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-ink">Sold</h1>

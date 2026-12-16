@@ -1,13 +1,17 @@
 import Link from "next/link";
+import BackLink from "@/components/BackLink";
 import CostReveal from "@/components/CostReveal";
+import ScrollMemory from "@/components/ScrollMemory";
+import ItemSalesHistory from "@/components/ItemSalesHistory";
 import SizeRow from "@/components/SizeRow";
-import { getFootwearByCode } from "@/lib/data";
+import { getFootwearByCode, getSalesForFootwear } from "@/lib/data";
 import {
-  categorySlug,
   decodeCodeParam,
   formatPrice,
+  genderOf,
   normalizeCode,
   totalStock,
+  typeOf,
 } from "@/lib/constants";
 
 export default async function ItemPage({
@@ -39,13 +43,17 @@ export default async function ItemPage({
     );
   }
 
+  // The whole history of this one shoe, newest sale first.
+  const sales = await getSalesForFootwear(item.id);
+
   const stock = totalStock(item.sizes);
+  const who = genderOf(item);
+  const kind = typeOf(item);
 
   return (
     <div className="space-y-6">
-      <Link href="/" className="text-sm text-gold-dark hover:underline">
-        ← Back to search
-      </Link>
+      <ScrollMemory />
+      <BackLink>← Back to search</BackLink>
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Tap the photo 7 times to see the purchase price for 5 seconds. */}
@@ -58,17 +66,24 @@ export default async function ItemPage({
               {item.code}
             </p>
             <h1 className="mt-1 text-2xl font-bold text-ink">{item.name}</h1>
+            {/* Each tag opens the shop already narrowed the same way — who
+                it is for and what kind of shoe it is filter separately. */}
             <div className="mt-1 flex flex-wrap gap-2 text-sm">
-              <Link
-                href={`/category/${categorySlug(item.category)}`}
-                className="rounded-full border border-cream-dark bg-card px-3 py-1 text-ink-soft hover:border-gold"
-              >
-                {item.category}
-              </Link>
-              {item.genderGroup && (
-                <span className="rounded-full border border-cream-dark bg-card px-3 py-1 text-ink-soft">
-                  {item.genderGroup}
-                </span>
+              {who && (
+                <Link
+                  href={`/?for=${encodeURIComponent(who)}`}
+                  className="rounded-full border border-cream-dark bg-card px-3 py-1 text-ink-soft hover:border-gold"
+                >
+                  {who}
+                </Link>
+              )}
+              {kind && (
+                <Link
+                  href={`/?type=${encodeURIComponent(kind)}`}
+                  className="rounded-full border border-cream-dark bg-card px-3 py-1 text-ink-soft hover:border-gold"
+                >
+                  {kind}
+                </Link>
               )}
             </div>
           </div>
@@ -124,6 +139,8 @@ export default async function ItemPage({
           </div>
         </div>
       </div>
+
+      <ItemSalesHistory sales={sales} />
     </div>
   );
 }
