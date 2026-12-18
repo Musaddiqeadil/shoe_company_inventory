@@ -1,6 +1,9 @@
 import Link from "next/link";
 import MonthlyTable, { type MonthRow } from "@/components/MonthlyTable";
-import SalesCharts, { type Bar } from "@/components/SalesCharts";
+import SalesCharts, {
+  type Bar,
+  type DayTally,
+} from "@/components/SalesCharts";
 import { getSalesForReport } from "@/lib/data";
 import { saleDayKey, todayInputValue } from "@/lib/constants";
 
@@ -130,6 +133,15 @@ export default async function MonthlySalesPage() {
     };
   });
 
+  // Every day that sold anything, handed over once so the month picker can
+  // rebuild any month it is asked for without another trip to the server.
+  const dayList: DayTally[] = [...dayTally.entries()].map(([key, t]) => ({
+    key,
+    amount: t.amount,
+    sales: t.sales,
+    pairs: t.pairs,
+  }));
+
   const monthBars: Bar[] = lastMonths(6).map(({ key, date }) => {
     const t = monthTally.get(key) ?? NONE;
     return {
@@ -179,7 +191,12 @@ export default async function MonthlySalesPage() {
         </p>
       </div>
 
-      <SalesCharts days={dayBars} months={monthBars} />
+      <SalesCharts
+        days={dayBars}
+        months={monthBars}
+        monthOptions={months.map((m) => ({ key: m.key, label: m.label }))}
+        dayTally={dayList}
+      />
 
       {months.length === 0 ? (
         <p className="rounded-2xl border border-cream-dark bg-card p-8 text-center text-ink-soft">
