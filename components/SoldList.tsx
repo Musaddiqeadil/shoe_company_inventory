@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import FootwearImage from "@/components/FootwearImage";
-import { updateSale } from "@/app/sales/actions";
+import { useRouter } from "next/navigation";
+import { returnSale, updateSale } from "@/app/sales/actions";
 import {
   PAYMENT_MODES,
   SIZES,
@@ -98,6 +99,7 @@ function ProfitBadge({
   release: (value?: Revealed) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [returning, setReturning] = useState(false);
 
   // Every tap in here is meant for the form, not for the row underneath it,
   // which is counting taps and would hide the panel mid-edit.
@@ -120,6 +122,17 @@ function ProfitBadge({
         >
           Edit sale
         </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            keep(e);
+            hold();
+            setReturning(true);
+          }}
+          className="font-normal text-cream underline underline-offset-2"
+        >
+          Return
+        </button>
       </span>
 
       {editing && (
@@ -133,6 +146,16 @@ function ProfitBadge({
           onSaved={(value) => {
             setEditing(false);
             release(value);
+          }}
+        />
+      )}
+
+      {returning && (
+        <ReturnSaleDialog
+          sale={sale}
+          onClose={() => {
+            setReturning(false);
+            release();
           }}
         />
       )}
@@ -428,6 +451,88 @@ function EditSaleDialog({
             type="button"
             onClick={onClose}
             disabled={saving}
+            className="rounded-lg border border-cream-dark px-4 py-2.5 font-medium text-ink-soft hover:border-gold disabled:opacity-50"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Taking a sale back. It wipes the sale off the history and puts the pairs
+// back on the shelf, so it asks once before doing it — there is no undo.
+function ReturnSaleDialog({
+  sale,
+  onClose,
+}: {
+  sale: SoldRow;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const keep = (e: React.SyntheticEvent) => e.stopPropagation();
+
+  async function confirm() {
+    setError(null);
+    setWorking(true);
+    const result = await returnSale(sale.id);
+    if ("error" in result) {
+      setWorking(false);
+      setError(result.error);
+      return;
+    }
+    // The row is gone from the server's list now; refresh so it goes from
+    // this one too.
+    onClose();
+    router.refresh();
+  }
+
+  return (
+    <div
+      onClick={(e) => {
+        keep(e);
+        if (!working) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 sm:items-center"
+    >
+      <div
+        onClick={keep}
+        className="w-full max-w-sm rounded-2xl border border-cream-dark bg-card p-5 text-left shadow-lg"
+      >
+        <h2 className="text-lg font-bold text-ink">Return this sale?</h2>
+        <p className="mt-0.5 text-sm text-gold-dark">
+          {sale.itemName} · {shoeLabel(sale.serial, sale.code)}
+        </p>
+
+        <p className="mt-4 text-sm text-ink">
+          {sale.quantity} pair(s) in size {sale.size} go back into stock, and{" "}
+          {formatPrice(sale.total)} comes off the day&apos;s takings. The sale is
+          removed from the list.
+        </p>
+
+        {error && (
+          <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-5 flex gap-3">
+          <button
+            type="button"
+            onClick={confirm}
+            disabled={working}
+            className="flex-1 rounded-lg bg-gold px-4 py-2.5 font-semibold text-ink hover:bg-gold-dark disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {working ? "Returning…" : "Yes, return it"}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={working}
             className="rounded-lg border border-cream-dark px-4 py-2.5 font-medium text-ink-soft hover:border-gold disabled:opacity-50"
           >
             Cancel

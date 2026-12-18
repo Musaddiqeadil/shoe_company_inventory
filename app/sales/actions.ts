@@ -273,3 +273,50 @@ export async function updateSale(
         : updated.total - updated.costPrice * updated.quantity,
   };
 }
+
+// Take a sale back: the customer brought the pairs in, the money went out
+// again. The sale is removed from the history rather than kept as a zero —
+// the day's takings and the month's profit have to read as if it never
+// happened — and the pairs go back onto the shelf in the size they left from.
+//
+// A shoe that has since been deleted has no stock to return to, so only the
+// sale goes. Returning is behind the same taps as the profit, because undoing
+// a sale is not something the sales boy should be able to do by accident.
+export async function returnSale(
+  saleId: string
+): Promise<{ error: string } | { ok: true }> {
+  if (!saleId.trim()) return { error: "Which sale is this?" };
+
+  const sale = await prisma.sale.findUnique({ where: { id: saleId } });
+  if (!sale) return { error: "That sale is no longer there." };
+
+  const item = await prisma.footwear.findUnique({
+    where: { id: sale.footwearId },
+  });
+
+  if (item) {
+    const stock = new Map(item.sizes.map((s) => [s.size, s.quantity]));
+    stock.set(sale.size, (stock.get(sale.size) ?? 0) + sale.quantity);
+
+    await prisma.footwear.update({
+      where: { id: item.id },
+      data: {
+        sizes: [...stock.entries()]
+          .filter(([, q]) => q > 0)
+          .map(([s, q]) => ({ size: s, quantity: q }))
+          .sort((a, b) => a.size - b.size),
+      },
+    });
+  }
+
+  await prisma.sale.delete({ where: { id: sale.id } });
+
+  revalidatePath("/sales");
+  revalidatePath("/sales/monthly");
+  revalidatePath("/admin");
+  revalidatePath("/");
+  revalidatePath(`/item/${encodeURIComponent(sale.code)}`);
+  if (item) revalidatePath(`/category/${categorySlug(item.category)}`);
+
+  return { ok: true };
+}
