@@ -48,9 +48,8 @@ export default async function SalesPage() {
 
       <SellByIdBox />
 
-      {/* The monthly page used to be reachable only by typing the address.
-          It is in the header now; the money it adds up is in the open, but
-          cost and profit on it are still behind the seven taps. */}
+      {/* No link to /sales/monthly on purpose — that page is reached by
+          typing the address, so the money it adds up isn't advertised here. */}
       {sales.length === 0 ? (
         <p className="rounded-2xl border border-cream-dark bg-card p-8 text-center text-ink-soft">
           Nothing sold yet. Open a shoe and press Sold.

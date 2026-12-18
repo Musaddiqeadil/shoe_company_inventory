@@ -64,12 +64,6 @@ function SiteHeader() {
             Sold
           </Link>
           <Link
-            href="/sales/monthly"
-            className="text-xs sm:text-sm text-cream/80 hover:text-gold transition-colors"
-          >
-            Monthly
-          </Link>
-          <Link
             href="/admin"
             className="text-xs sm:text-sm text-cream/80 hover:text-gold transition-colors"
           >
